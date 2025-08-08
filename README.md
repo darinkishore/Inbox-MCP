@@ -1,129 +1,91 @@
 # Inbox MCP
 
-Transform your inbox into an intelligent, LLM-powered assistant—**instantly**.
+An example MCP (Model Context Protocol) server for Juli that provides AI-powered email management. This is one of the default apps every Juli user gets when they sign up.
 
-Easily manage, organize, and streamline your email using conversational language, powered by robust, batch-friendly tools built on [Nylas v3](https://nylas.com). Compatible out-of-the-box with Gmail, Outlook, iCloud, Yahoo, and virtually any IMAP service (even your work email!).
+## What it does
 
-Tools are carefully crafted with clear descriptions and consistent parameters optimized for seamless integration with various LLMs. Responses are provided as easily parsable XML blocks, allowing the LLM to effortlessly handle your requests.
+- Send, reply, and manage emails with natural language
+- Find and analyze emails intelligently  
+- Organize your inbox with AI-powered rules
+- Get insights and summaries about your email patterns
 
-Tested extensively in real-life workflows, Inbox MCP significantly reduces cognitive load, efficiently handling tasks you’d rather automate.
+## For Juli Users
 
-Nylas includes **5 free connected accounts**, so you can get started immediately—without spending a dime.
+Inbox MCP is pre-installed with your Juli account. Click Connect in Juli, sign in to your email provider, and start using natural language commands like:
+- "Reply to Sarah about the meeting"
+- "Find important emails from this week"
+- "Clean up my inbox"
 
----
+Notes:
+- You do not need a Nylas account. Authentication is handled via Nylas Hosted Auth.
+- Juli stores only your grant_id and injects it automatically when calling the tools.
 
-## ✨ Real-life examples (things you'll actually say)
+## For MCP Developers
 
+This repository serves as a reference implementation for building MCP servers for Juli. It demonstrates:
+- HTTP-based stateless architecture
+- Juli's credential injection system
+- Natural language tool design
+- Approval flows for sensitive actions
 
-| You casually say…                                                                         | Inbox MCP effortlessly handles it by…                                                                 |
-| ----------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| *“take a look at my inbox and LMK what's important and what i have to act on”*            | Reviewing your messages, quickly identifying actionable emails, and summarizing what needs attention. |
-| *“Find the unimportant emails from my last 100 and move them to the Unimportant folder.”* | Intelligently filtering out low-priority emails and neatly organizing them out of sight.              |
-| *“Archive everything older than two weeks, except starred emails.”*                       | Batch-archiving older emails while safely preserving your starred messages.                           |
-| *“Summarize and forward the latest AWS alerts to my team.”*                               | Compiling recent AWS alerts into a concise summary and sending it off immediately.                    |
+See [docs/MCP_DEVELOPER_GUIDE.md](docs/MCP_DEVELOPER_GUIDE.md) for the complete guide.
 
-
----
-
-## 🎯 Why use Inbox MCP?
-
-- **Inbox Zero, Simplified:** Quickly automate email management using natural language instructions.
-- **Efficient Triage:** Instantly categorize, prioritize, and batch-process emails effortlessly.
-- **Easy Setup:** Hassle-free onboarding with direct account connections. No OAuth tokens, proxies, or complex setups.
-
----
-
-## 📌 Quick Setup: Creating a Nylas Account
-
-1. Sign up at: [Nylas Dashboard](https://dashboard-v3.nylas.com/register?utm_source=docs&utm_medium=devrel-surfaces&utm_campaign=&utm_content=quickstart).
-2. Grab your API key from the sidebar (`API KEY`).  
-   ![API Key location](api_key_loc.png)
-3. Navigate to `Grants`, click `Add Test Grant` (top-right), and connect your email account.  
-   ![Grant ID location](grant_loc.png)
-4. Note your API key and Grant ID (shown in the grants table).
-
----
-
-## 🚀 Get started (in under a minute)
-
-### Easy Smithery Installation (Interactive)
-
-Inbox MCP integrates seamlessly with MCP clients like Claude Desktop, Cursor, Windsurf, and more.
-
-**Interactive one-liner installation (recommended):**
-```bash
-npx -y @smithery/cli@latest install "@darinkishore/inbox-mcp" --client claude
-```
-
-This will prompt you for your Nylas credentials (`nylasAccessToken` and `nylasGrantId`). For other supported MCP clients, replace `claude` with your preferred client:
+## Quick Start
 
 ```bash
-npx -y @smithery/cli@latest install "@darinkishore/inbox-mcp" --client cursor # or windsurf, vscode, etc.
+# Install dependencies
+npm install
+
+# Build and run
+npm run build
+npm start
+
+# Or use Docker
+docker-compose up
 ```
 
----
+### Required environment variables
 
-## 🛠️ Manual local setup (optional)
+Set the following for the server (no user API keys are injected):
 
-If you prefer manual control for local development:
-
-```bash
-git clone https://github.com/darinkishore/Inbox-MCP.git
-cd Inbox-MCP
-npm install && npm run build
+```
+OPENAI_API_KEY=sk-...
+NYLAS_API_KEY=nyk_...
+NYLAS_CLIENT_ID=...
+NYLAS_CALLBACK_URI=http://localhost:3000/api/nylas-email/callback
+# Optional (defaults to US):
+NYLAS_API_URI=https://api.us.nylas.com
 ```
 
-Then in your MCP client's `mcp-config.json`:
+### Connect your email (Hosted Auth)
 
-```jsonc
-{
-  "mcpServers": {
-    "nylas-email": {
-      "command": "node dist/index.js",
-      "workingDirectory": "/absolute/path/to/Inbox-MCP",
-      "env": {
-        "NYLAS_ACCESS_TOKEN": "...",
-        "NYLAS_GRANT_ID": "..."
-      }
-    }
-  }
-}
+1) Check if setup is needed
+```
+GET /mcp/needs-setup
+→ { "needs_setup": true, "connect_url": "/setup/connect-url" }
 ```
 
----
+2) Get the Hosted Auth URL
+```
+GET /setup/connect-url?redirect_uri=http%3A%2F%2Flocalhost%3A3000%2Fapi%2Fnylas-email%2Fcallback
+→ { "url": "https://api.us.nylas.com/v3/connect/auth?..." }
+```
+Open the returned URL and complete the provider login.
 
-## 🔧 Daily workflow tools (optimized)
+3) Callback returns your grant
+```
+GET /api/nylas-email/callback?code=...
+→ { "success": true, "grant_id": "...", "email": "user@example.com" }
+```
+Juli stores the grant_id and injects it as `X-User-Credential-NYLAS_GRANT_ID` on every tool request.
 
-| Tool                             | What it does (in plain English)                                          |
-| -------------------------------- | ------------------------------------------------------------------------ |
-| **`filter_emails`**              | Find emails quickly by folder, unread status, dates, or flags.           |
-| **`triage_update_emails`**       | Batch-update emails as read/unread, starred/unstarred, or move folders.  |
-| **`batch_archive_emails`**       | Archive groups of emails safely and quickly.                             |
-| **`search_emails`**              | Search emails rapidly with simple keyword queries.                       |
-| **`read_emails`**                | Fetch complete emails formatted neatly in Markdown, ideal for summaries. |
-| **`send_email` / `draft_email`** | Easily compose and send (or draft) new emails.                           |
-| **Folder management tools**      | (`list_`, `create_`, `update_`, `delete_`, `get_or_create_`)             |
+## Documentation
 
----
+- [MCP Developer Guide](docs/MCP_DEVELOPER_GUIDE.md) - Build MCP servers for Juli
+- [Tools Documentation](docs/TOOLS_DOCUMENTATION.md) - All available tools
+- [Approval System](docs/APPROVAL_SYSTEM_GUIDE.md) - How approvals work
+- [Docker Guide](docs/DOCKER_GUIDE.md) - Deployment instructions
 
-## 🗺️ Roadmap
+## License
 
-- Enhanced provider-native search (advanced queries, multi-term searches)
-- Calendar and contacts integration
-- Expanded toolset and automation capabilities
-
----
-
-## 👩‍💻 Developer-friendly
-
-- Clean TypeScript (v5.2), minimal dependencies
-- Robust built-in retries (exponential back-off + jitter)
-- Contributions warmly welcomed—let's make email management better together!
-
----
-
-## 📄 License & Support
-
-Licensed under [MIT](LICENSE).
-
-If Inbox MCP makes your day easier, please ⭐️—your star helps others discover it too!
+MIT - See [LICENSE](LICENSE)
